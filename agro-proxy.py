@@ -763,6 +763,7 @@ def ask_gemini(q):
 # ---- subscribers — real persistent records (details + plan) for traffic/valuation ----
 SUBS_FILE = os.path.join(DATA_DIR, "subscribers.json")
 SUBS_KEY = os.environ.get("SUBS_KEY", "ofakim2040")   # guard for viewing/exporting personal data
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "725869581208-lht6fbt3n4c43tpquucpcbbsbfd8l9cb.apps.googleusercontent.com")
 ADMIN_EMAILS = set(e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "krispelitzik@gmail.com").split(",") if e.strip())
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "ofakim-agro-2026")   # server-side admin gate — SET THIS on the host
 _ADMIN_TOKENS = {}          # session token -> expiry epoch (in-memory; cleared on restart)
@@ -2272,6 +2273,30 @@ class H(http.server.SimpleHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers(); self.wfile.write(body); return
+        if self.path.startswith("/api/admin-google"):
+            # Google sign-in for the admin panel: verify the Google ID token, admit only ADMIN_EMAILS
+            out = {"ok": False}
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                data = json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
+                cred = str(data.get("credential") or "")
+                if cred:
+                    r = urllib.request.urlopen("https://oauth2.googleapis.com/tokeninfo?id_token=" + urllib.parse.quote(cred), timeout=10)
+                    info = json.loads(r.read().decode("utf-8"))
+                    email = str(info.get("email") or "").lower()
+                    if (info.get("aud") == GOOGLE_CLIENT_ID and str(info.get("email_verified")).lower() == "true"
+                            and info.get("iss") in ("accounts.google.com", "https://accounts.google.com")
+                            and email in ADMIN_EMAILS):
+                        out = {"ok": True, "token": _new_admin_token(), "role": "owner", "email": email}
+                    else:
+                        out = {"ok": False, "error": "not-admin"}
+            except Exception as e:
+                print("admin-google fail:", e)
+            body = json.dumps(out).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.end_headers(); self.wfile.write(body); return
         if self.path.startswith("/api/admin-login") or self.path.startswith("/api/admin-logout"):

@@ -172,6 +172,8 @@ body{background:#ebe4cf}
         <div style="font-size:40px">🔒</div>
         <h2 style="color:#0f2a1e;font-size:22px;margin:8px 0 2px">כניסת מנהלים</h2>
         <p style="color:#6b7f73;font-size:13.5px;margin-bottom:18px">לוח הניהול · AgroData</p>
+        <div id="gBtn" style="display:flex;justify-content:center;min-height:44px;margin-bottom:10px"></div>
+        <div style="display:flex;align-items:center;gap:10px;color:#9aa89f;font-size:12.5px;margin:4px 0 12px"><span style="flex:1;height:1px;background:#e8e2d2"></span>או עם סיסמה<span style="flex:1;height:1px;background:#e8e2d2"></span></div>
         <input id="adminUser" placeholder="שם משתמש (לא חובה לבעלים)" autocomplete="off" onkeydown="if(event.key==='Enter')adminLogin()" style="width:100%;padding:12px 14px;border:1px solid #f4efe3;border-radius:0;font-size:15px;text-align:center;box-sizing:border-box;margin-bottom:8px">
         <div style="position:relative;margin-bottom:8px">
           <input id="adminPass" type="password" placeholder="סיסמה" onkeydown="if(event.key==='Enter')adminLogin()" style="width:100%;padding:12px 44px 12px 14px;border:1px solid #f4efe3;border-radius:0;font-size:15px;text-align:center;box-sizing:border-box">
@@ -218,6 +220,20 @@ body{background:#ebe4cf}
       <script>
       var ADMIN_TOKEN=''; try{ADMIN_TOKEN=localStorage.getItem('agroAdminToken')||'';}catch(e){}
       function _adg(v){var g=document.getElementById('adminGate');if(g)g.style.display=v;}
+      function onGoogleAdmin(resp){
+        var er=document.getElementById('adminErr'); if(er) er.textContent='';
+        fetch('/api/admin-google',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({credential:resp.credential})})
+         .then(function(r){return r.json();}).then(function(d){
+           if(d&&d.ok&&d.token){try{localStorage.setItem('agroAdminToken',d.token);}catch(e){} location.reload();}
+           else if(er){ er.textContent='החשבון הזה לא מורשה לניהול'; }
+         }).catch(function(){ if(er) er.textContent='שגיאת חיבור, נסו שוב'; });
+      }
+      function initGoogleAdmin(){
+        if(!(window.google&&google.accounts&&google.accounts.id)) return;
+        google.accounts.id.initialize({client_id:'725869581208-lht6fbt3n4c43tpquucpcbbsbfd8l9cb.apps.googleusercontent.com',callback:onGoogleAdmin,auto_select:true});
+        google.accounts.id.renderButton(document.getElementById('gBtn'),{theme:'outline',size:'large',text:'signin_with',locale:'he',width:296});
+      }
+      (function(){var s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=initGoogleAdmin;document.head.appendChild(s);})();
       function adminLogin(){
         var p=(document.getElementById('adminPass').value||'');
         var u=(document.getElementById('adminUser')?document.getElementById('adminUser').value||'':'');
