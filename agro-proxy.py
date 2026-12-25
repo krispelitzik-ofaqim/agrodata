@@ -342,6 +342,38 @@ _VISITS_TODAY = 0        # best-effort, in-memory only (resets on server restart
 _VISITS_TODAY_DAY = ""
 _UNIQUE_TOTAL = set()    # distinct visitor IPs since server start (in-memory)
 _UNIQUE_TODAY = set()    # distinct visitor IPs today (in-memory)
+# Daily counters survive deploys: kept on the persistent volume (DATA_DIR), IPs stored hashed
+_DAYSTATS_FILE = os.path.join(DATA_DIR, "visits_day.json")
+def _ip_h(ip):
+    import hashlib as _h
+    return _h.sha256(("agro-ip::" + ip).encode()).hexdigest()[:16]
+def _daystats_load():
+    global _VISITS_TODAY, _VISITS_TODAY_DAY
+    try:
+        with open(_DAYSTATS_FILE, "r", encoding="utf-8") as f:
+            j = json.load(f)
+        _UNIQUE_TOTAL.update(j.get("uniqueTotal", []))
+        if j.get("day") == il_now().strftime("%Y-%m-%d"):
+            _VISITS_TODAY_DAY = j["day"]; _VISITS_TODAY = int(j.get("today", 0))
+            _UNIQUE_TODAY.update(j.get("uniqueToday", []))
+    except Exception as e:
+        print("daystats load:", e)
+def _daystats_saver():
+    last = None
+    while True:
+        time.sleep(15)
+        try:
+            with _VISITS_LOCK:
+                snap = {"day": _VISITS_TODAY_DAY, "today": _VISITS_TODAY,
+                        "uniqueToday": sorted(_UNIQUE_TODAY), "uniqueTotal": sorted(_UNIQUE_TOTAL)}
+            key = (snap["day"], snap["today"], len(snap["uniqueTotal"]))
+            if key != last:
+                tmp = _DAYSTATS_FILE + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(snap, f)
+                os.replace(tmp, _DAYSTATS_FILE); last = key
+        except Exception as e:
+            print("daystats save:", e)
 
 def drive_visits_probe():
     """Return (supported, total). supported is True only once the Apps Script stats
@@ -387,8 +419,9 @@ def visits_bump(ip=None):
         _VISITS_PENDING += 1
         _VISITS_TODAY += 1
         if ip:
-            _UNIQUE_TOTAL.add(ip)
-            _UNIQUE_TODAY.add(ip)
+            h = _ip_h(ip)
+            _UNIQUE_TOTAL.add(h)
+            _UNIQUE_TODAY.add(h)
 
 def _visits_flusher():
     global _VISITS_TOTAL, _VISITS_PENDING
@@ -2660,6 +2693,8 @@ class H(http.server.SimpleHTTPRequestHandler):
 
 socketserver.ThreadingTCPServer.allow_reuse_address = True
 threading.Thread(target=_visits_flusher, daemon=True).start()
+_daystats_load()
+threading.Thread(target=_daystats_saver, daemon=True).start()
 with socketserver.ThreadingTCPServer((HOST, PORT), H) as httpd:
     print(f"AgroData live server → http://localhost:{PORT}/agro-stock.html")
     httpd.serve_forever()
