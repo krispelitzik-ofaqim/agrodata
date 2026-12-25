@@ -2291,9 +2291,14 @@ class H(http.server.SimpleHTTPRequestHandler):
                             and email in ADMIN_EMAILS):
                         out = {"ok": True, "token": _new_admin_token(), "role": "owner", "email": email}
                     else:
-                        out = {"ok": False, "error": "not-admin"}
+                        why = ("aud" if info.get("aud") != GOOGLE_CLIENT_ID else
+                               "unverified" if str(info.get("email_verified")).lower() != "true" else
+                               "iss" if info.get("iss") not in ("accounts.google.com", "https://accounts.google.com") else "email")
+                        print("admin-google rejected:", why, email, sorted(ADMIN_EMAILS))
+                        out = {"ok": False, "error": "not-admin", "why": why, "email": email}
             except Exception as e:
                 print("admin-google fail:", e)
+                out = {"ok": False, "error": "verify-failed", "why": str(e)[:120]}
             body = json.dumps(out).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")

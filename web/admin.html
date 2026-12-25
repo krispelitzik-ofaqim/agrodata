@@ -225,7 +225,7 @@ body{background:#ebe4cf}
         fetch('/api/admin-google',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({credential:resp.credential})})
          .then(function(r){return r.json();}).then(function(d){
            if(d&&d.ok&&d.token){try{localStorage.setItem('agroAdminToken',d.token);}catch(e){} location.reload();}
-           else if(er){ er.textContent='החשבון הזה לא מורשה לניהול'; }
+           else if(er){ er.textContent='החשבון הזה לא מורשה לניהול'+(d&&d.email?' ('+d.email+')':'')+(d&&d.why?' · '+d.why:''); }
          }).catch(function(){ if(er) er.textContent='שגיאת חיבור, נסו שוב'; });
       }
       function initGoogleAdmin(){
